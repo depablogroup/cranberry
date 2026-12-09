@@ -9,16 +9,18 @@ from cranberry.energy import compute_energy
 from cranberry.energy_decomposition import present_force_group_names
 from cranberry.forcefield import (
     FUSED_STACKING_FORCE_NAME,
+    HIGH_RES_SPLINE_TYPES,
     STACKING_SCALE_PARAMETERS,
     CranberryForceField,
 )
 from openmm import app
 
 
-# Generated with the GPU workshop copy of OpenMM-CGRNA using
+# Historical baseline generated with the GPU workshop copy of OpenMM-CGRNA using
 # run_rna.py --dry-run --post-run-reporting --use-pdb, pucker-mode all,
 # base-form aniso, high-resolution spline, cranberry0.2.19.h5, and
 # angle-scaling 0.1. For Cranberry, pucker includes legacy pucker + terminal_U3.
+# Spline and total energies include the corrected direct, symmetric HDF5 lookup.
 EXPECTED_ENERGIES = {
     "2ntCG_cg_vs_conect.pdb": {
         "total": 29.685498622276896,
@@ -35,7 +37,7 @@ EXPECTED_ENERGIES = {
         "electrostatic": 0.0,
     },
     "157d_cg_vs_conect.pdb": {
-        "total": -408.2543522195409,
+        "total": -414.90265916205186,
         "bond": 73.61284323637926,
         "angle": 6.158542788801296,
         "dihedral": 99.65224273030286,
@@ -45,11 +47,11 @@ EXPECTED_ENERGIES = {
         "stacking33": -9.893400525737245e-46,
         "pairing": -310.6757454248722,
         "wca": 130.9731436211584,
-        "spline": -265.29367221148993,
+        "spline": -271.94197915400105,
         "electrostatic": 10.789480323835647,
     },
     "1l2x_cg_vs_conect.pdb": {
-        "total": 854.1646598337904,
+        "total": 849.8005763374342,
         "bond": 382.5820370565472,
         "angle": 13.606584351844113,
         "dihedral": 1089.5108475398738,
@@ -59,11 +61,11 @@ EXPECTED_ENERGIES = {
         "stacking33": -7.214988294378932e-32,
         "pairing": -283.6257210398419,
         "wca": 11.934818048272357,
-        "spline": -227.885289637754,
+        "spline": -232.2493731341104,
         "electrostatic": 18.43981025526036,
     },
     "1zih_cg_vs_conect.pdb": {
-        "total": 171.1675562407328,
+        "total": 167.7827378718659,
         "bond": 67.34505012462733,
         "angle": 5.919482619553215,
         "dihedral": 303.6612371036814,
@@ -73,7 +75,7 @@ EXPECTED_ENERGIES = {
         "stacking33": -5.837238320588313e-40,
         "pairing": -141.79771719033235,
         "wca": 111.37827243358372,
-        "spline": -101.76517184857472,
+        "spline": -105.14999021744157,
         "electrostatic": 3.609960144311606,
     },
 }
@@ -100,6 +102,24 @@ def test_create_system_adds_named_forces():
         for i in range(stacking.getNumGlobalParameters())
     }
     assert global_parameters == set(STACKING_SCALE_PARAMETERS.values())
+
+
+@pytest.mark.parametrize(
+    "first,second,table,index",
+    [
+        pytest.param("P", "Y2", "spline_y_nodes", 4, id="energy-node"),
+        pytest.param("P", "Y2", "spline_x_lim", 0, id="lower-limit"),
+        pytest.param("P", "Y2", "spline_x_lim", 1, id="upper-limit"),
+        pytest.param("A2", "G1", "spline_y_nodes", 4, id="inactive-pair"),
+    ],
+)
+def test_create_system_rejects_asymmetric_spline_input(first, second, table, index):
+    pdb = app.PDBFile(str(data_path("examples/2ntCG_cg_vs_conect.pdb")))
+    ff = CranberryForceField()
+    ff._params[table][HIGH_RES_SPLINE_TYPES[first], HIGH_RES_SPLINE_TYPES[second], index] += 0.001
+
+    with pytest.raises(ValueError, match="both orders of each bead pair"):
+        ff.createSystem(pdb.topology, enabled_forces=["spline"])
 
 
 def test_periodic_pucker_is_invariant_to_base_site_imaging():
