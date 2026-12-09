@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from itertools import combinations, product
+from itertools import combinations
 from pathlib import Path
 from typing import Iterable
 
@@ -423,7 +423,11 @@ class CranberryForceField:
     def _add_spline(self, system: mm.System, data: _TopologyData, base_idx_lim: int, *, periodic: bool) -> None:
         y_nodes = self._params["spline_y_nodes"]
         x_lim = self._params["spline_x_lim"]
-        y_nodes, x_lim = _legacy_compatible_spline_tables(y_nodes, x_lim, base_idx_lim)
+        if not (
+            np.array_equal(y_nodes, y_nodes.swapaxes(0, 1))
+            and np.array_equal(x_lim, x_lim.swapaxes(0, 1))
+        ):
+            raise ValueError("Spline nodes and distance limits must agree for both orders of each bead pair")
         n_types_x, n_types_y, n_nodes = y_nodes.shape
         expr = (
             "active*U(type1,type2,node);"
@@ -919,29 +923,6 @@ def _angle_descriptor_index(angle: str, dof_to_index: dict[str, int]) -> int | N
         return dof_to_index[angle]
     reversed_angle = "-".join(angle.split("-")[::-1])
     return dof_to_index.get(reversed_angle)
-
-
-def _legacy_compatible_spline_tables(
-    y_nodes: np.ndarray, x_lim: np.ndarray, base_idx_lim: int
-) -> tuple[np.ndarray, np.ndarray]:
-    """Pack spline tables while preserving legacy duplicate-name resolution."""
-
-    effective_y = np.array(y_nodes, copy=True)
-    effective_x = np.array(x_lim, copy=True)
-    active_pairs = [
-        (i, j)
-        for i, j in product(range(y_nodes.shape[0]), range(y_nodes.shape[1]))
-        if i < base_idx_lim or j < base_idx_lim
-    ]
-
-    # Legacy names omitted a separator: U110 means both (1, 10) and (11, 0).
-    # OpenMM resolved references to the last table registered under each name.
-    source_by_name = {f"U{i}{j}": (i, j) for i, j in active_pairs}
-    for i, j in active_pairs:
-        source_i, source_j = source_by_name[f"U{i}{j}"]
-        effective_y[i, j] = y_nodes[source_i, source_j]
-        effective_x[i, j] = x_lim[source_i, source_j]
-    return effective_y, effective_x
 
 
 def _load_parameters(path: Path) -> dict[str, object]:
