@@ -9,6 +9,7 @@ from cranberry.energy import compute_energy
 from cranberry.energy_decomposition import present_force_group_names
 from cranberry.forcefield import (
     FUSED_STACKING_FORCE_NAME,
+    HIGH_RES_SPLINE_TYPES,
     STACKING_SCALE_PARAMETERS,
     CranberryForceField,
 )
@@ -101,6 +102,24 @@ def test_create_system_adds_named_forces():
         for i in range(stacking.getNumGlobalParameters())
     }
     assert global_parameters == set(STACKING_SCALE_PARAMETERS.values())
+
+
+@pytest.mark.parametrize(
+    "first,second,table,index",
+    [
+        pytest.param("P", "Y2", "spline_y_nodes", 4, id="energy-node"),
+        pytest.param("P", "Y2", "spline_x_lim", 0, id="lower-limit"),
+        pytest.param("P", "Y2", "spline_x_lim", 1, id="upper-limit"),
+        pytest.param("A2", "G1", "spline_y_nodes", 4, id="inactive-pair"),
+    ],
+)
+def test_create_system_rejects_asymmetric_spline_input(first, second, table, index):
+    pdb = app.PDBFile(str(data_path("examples/2ntCG_cg_vs_conect.pdb")))
+    ff = CranberryForceField()
+    ff._params[table][HIGH_RES_SPLINE_TYPES[first], HIGH_RES_SPLINE_TYPES[second], index] += 0.001
+
+    with pytest.raises(ValueError, match="both orders of each bead pair"):
+        ff.createSystem(pdb.topology, enabled_forces=["spline"])
 
 
 def test_periodic_pucker_is_invariant_to_base_site_imaging():

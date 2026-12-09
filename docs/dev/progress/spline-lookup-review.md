@@ -33,16 +33,19 @@ for 157d, 1l2x, and 1zih. The 2ntCG baseline is unchanged.
   builder with the same model name can give different energies, forces,
   and trajectories for molecules with affected contacts. Record that
   behavior in the user-facing force-field or release notes before merge.
-- The new symmetry check covers the full HDF5 spline tables, including
-  inactive entries. Review whether that matches the custom-file contract
-  and exercise the intended error behavior with an asymmetric input.
+- The symmetry check covers the full HDF5 spline tables, including inactive
+  entries. Review whether that matches the custom-file contract.
 - Keep distinguishable curves in the regression fixture so a swap between
   P–Y2 and S3–Y1 remains detectable if future model parameters change.
 
 ## Validation
 
-- `python -m pytest -q -rs tests/test_energy.py tests/test_spline_platforms.py`
-  gave 16 passes and six CUDA skips on the CPU host.
+- `python -m pytest -q tests/test_energy.py tests/test_spline_platforms.py`
+  gave 20 passes and six CUDA skips on the CPU host. Four cases changed one
+  entry in one bead order and called `createSystem`: a P–Y2 energy node,
+  either P–Y2 distance limit, or an inactive A2–G1 energy node. The branch
+  raised the expected `ValueError` in each case. All four tests failed on
+  the pre-fix builder at `9432346` because it accepted each input.
 - On December 9, 2026, all ten cases in `tests/test_spline_platforms.py` passed
   in 4.46 seconds on an NVIDIA A100-SXM4-80GB with OpenMM 8.5.2. All four
   CPU/CUDA comparisons and both CUDA exchange-symmetry checks ran.
